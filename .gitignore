@@ -1,0 +1,18 @@
+# Секреты и локальные конфиги
+.env
+*.local
+opencode.jsonc   # если ключ всё же вписан (но лучше через env)
+
+# Зависимости и сборка
+node_modules/
+dist/
+build/
+target/
+
+# Логи и временные файлы
+*.log
+.DS_Store
+Thumbs.db
+
+# Локальные данные OpenCode
+.opencode/
