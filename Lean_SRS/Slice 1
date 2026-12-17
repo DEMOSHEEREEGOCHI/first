@@ -1,0 +1,21 @@
+# Lean SRS — Slice 1: "Manual Price Check"
+
+## Goal
+User can add a route via Telegram and manually trigger a price check;
+bot replies with the current price.
+
+## Success Metric
+After `/set_route MOW LED 2026-03-10 2026-03-15 1` and `/check`,
+bot sends a message with a numeric price (or a clear "no data" message).
+
+## In Scope
+- `/start`, `/set_route`, `/check` commands (plain text, no keyboards).
+- Save watch to SQLite (`watches` table).
+- Call Aviasales API once per `/check` (no scheduler yet).
+- Append price to `price_history`.
+- Reply with current price.
+
+## Out of Scope
+- APScheduler, automatic checks, notifications on price drop.
+- Inline keyboards, date pickers.
+- `/history` command, multiple users.
