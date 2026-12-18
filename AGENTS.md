@@ -71,3 +71,4 @@ Telegram bot (Russian MVP) monitoring Aviasales/Travelpayouts flight prices. Pla
 
 - Linter: `ruff check .` — write code compatible with default ruff rules.
 - Type checker: `mypy .` — type hints on all public functions in `services/` and `storage/`.
+- Use .venv\Scripts\python -m pytest as venv
