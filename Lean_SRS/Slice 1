@@ -5,7 +5,7 @@ User can add a route via Telegram and manually trigger a price check;
 bot replies with the current price.
 
 ## Success Metric
-After `/set_route MOW LED 2026-03-10 2026-03-15 1` and `/check`,
+After `/set_route MOW LED 2026-03-10 2026-03-15` and `/check`,
 bot sends a message with a numeric price (or a clear "no data" message).
 
 ## In Scope
