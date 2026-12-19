@@ -1,0 +1,113 @@
+import logging
+import re
+from datetime import date
+
+import aiosqlite
+from aiogram import Router
+from aiogram.filters import Command
+from aiogram.types import Message
+
+from bot.notifications import format_no_data_reply, format_price_reply
+from services.aviasales import AviasalesClient, AviasalesError
+from services.price_monitor import run_manual_check
+from storage.db import get_active_watch, replace_watch
+from storage.models import Watch
+
+logger = logging.getLogger(__name__)
+
+IATA_RE = re.compile(r"^[A-Za-z]{3}$")
+
+
+class RouteInputError(ValueError):
+    pass
+
+
+def parse_set_route_args(text: str) -> Watch:
+    parts = text.split()
+    if parts and parts[0].startswith("/"):
+        parts = parts[1:]
+
+    if len(parts) != 4:
+        raise RouteInputError(
+            "Ожидается формат: /set_route MOW LED 2026-03-10 2026-03-15"
+        )
+
+    origin, destination, depart_raw, return_raw = parts
+    if not IATA_RE.match(origin) or not IATA_RE.match(destination):
+        raise RouteInputError("IATA-коды должны состоять из 3 латинских букв")
+
+    try:
+        depart_date = date.fromisoformat(depart_raw)
+        return_date = date.fromisoformat(return_raw)
+    except ValueError as exc:
+        raise RouteInputError(
+            "Даты должны быть в формате YYYY-MM-DD"
+        ) from exc
+
+    if return_date < depart_date:
+        raise RouteInputError("Дата возвращения не может быть раньше даты вылета")
+
+    return Watch(
+        origin=origin.upper(),
+        destination=destination.upper(),
+        depart_date=depart_date,
+        return_date=return_date,
+    )
+
+
+def create_router() -> Router:
+    router = Router()
+    router.message.register(handle_start, Command("start"))
+    router.message.register(handle_set_route, Command("set_route"))
+    router.message.register(handle_check, Command("check"))
+    return router
+
+
+async def handle_start(message: Message) -> None:
+    await message.answer(
+        "Привет! Доступные команды:\n"
+        "/set_route MOW LED 2026-03-10 2026-03-15 — задать маршрут\n"
+        "/check — проверить текущую цену"
+    )
+
+
+async def handle_set_route(
+    message: Message,
+    conn: aiosqlite.Connection,
+) -> None:
+    try:
+        watch = parse_set_route_args(message.text or "")
+    except RouteInputError as exc:
+        await message.answer(f"Не удалось сохранить маршрут: {exc}")
+        return
+
+    saved = await replace_watch(conn, watch)
+    await message.answer(
+        f"Маршрут сохранён: {saved.origin} → {saved.destination}\n"
+        f"Даты: {saved.depart_date.isoformat()} — {saved.return_date.isoformat()}"
+    )
+
+
+async def handle_check(
+    message: Message,
+    conn: aiosqlite.Connection,
+    client: AviasalesClient,
+) -> None:
+    watch = await get_active_watch(conn)
+    if watch is None:
+        await message.answer(
+            "Сначала задайте маршрут командой /set_route MOW LED 2026-03-10 2026-03-15"
+        )
+        return
+
+    try:
+        result = await run_manual_check(conn, client, watch)
+    except AviasalesError:
+        logger.exception("Failed to fetch price for watch %s", watch.id)
+        await message.answer("Не удалось получить цену. Попробуйте позже.")
+        return
+
+    if result.price is None:
+        await message.answer(format_no_data_reply(watch))
+    else:
+        await message.answer(format_price_reply(watch, result.price))
