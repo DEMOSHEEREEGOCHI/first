@@ -72,3 +72,12 @@ Telegram bot (Russian MVP) monitoring Aviasales/Travelpayouts flight prices. Pla
 - Linter: `ruff check .` — write code compatible with default ruff rules.
 - Type checker: `mypy .` — type hints on all public functions in `services/` and `storage/`.
 - Use .venv\Scripts\python -m pytest as venv
+
+## Configuration & Constants
+
+- All configurable defaults and module-level constants live in `config.py` as `DEFAULT_*` constants. `config.py` is the single source of truth for: DB path, HTTP timeouts, retry counts, retry delays, and any future settings.
+- Before adding a new constant or default value: check `config.py` first. It may already exist.
+- New constants/defaults MUST be added to `config.py` first, then imported where needed. Never hardcode a default inline in another module (e.g., `timeout=10.0` in `services/aviasales.py` is forbidden — import `DEFAULT_REQUEST_TIMEOUT_SECONDS` from `config`).
+- Constants that must be overrideable via environment: `load_settings()` reads them with `os.getenv(NAME, "") or DEFAULT_*`. Do not rely on implicit fallback.
+- Tests for defaults live in `tests/test_config.py`. Prefer literal values in assertions to anchor the contract — a change to the default should break the test and prompt review. Use `config.DEFAULT_*` in tests only when the value is genuinely expected to change.
+- `services/aviasales.py` `__init__` parameters like `timeout_seconds`, `max_retries`, `base_delay_seconds` must default to the corresponding `DEFAULT_*` constants from `config.py`, not to literal values.
