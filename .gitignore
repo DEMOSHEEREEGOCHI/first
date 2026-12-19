@@ -16,3 +16,7 @@ Thumbs.db
 
 # Локальные данные OpenCode
 .opencode/
+
+
+__pycache__/
+*.pyc
