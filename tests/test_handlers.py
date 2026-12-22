@@ -2,6 +2,8 @@ import re
 import unittest
 from datetime import date
 
+import aiosqlite
+
 from bot.handlers import (
     RouteInputError,
     create_router,
@@ -23,7 +25,7 @@ from storage.models import Watch
 
 class FakeMessage:
     def __init__(self, text: str = "") -> None:
-        self.text = text
+        self.text: str | None = text
         self.answers: list[tuple[str, dict]] = []
 
     async def answer(self, text: str, **kwargs) -> None:
@@ -83,7 +85,7 @@ class ParseSetRouteArgsTestCase(unittest.TestCase):
 
 class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self._connections = []
+        self._connections: list[aiosqlite.Connection] = []
 
     async def asyncTearDown(self) -> None:
         for conn in self._connections:
@@ -119,6 +121,7 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertIn("LED", text)
         active = await get_active_watch(conn)
         self.assertIsNotNone(active)
+        assert active is not None
         self.assertEqual(active.origin, "MOW")
         self.assertEqual(active.destination, "LED")
         self.assertEqual(active.depart_date, date(2026, 3, 10))
@@ -154,6 +157,8 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         watch = await replace_watch(
             conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
         )
+        assert watch.id is not None
+        watch_id = watch.id
         client = FakeClient(result=42000)
         message = FakeMessage("/check")
 
@@ -167,7 +172,7 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
             client.calls,
             [("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))],
         )
-        history = await list_price_history(conn, watch.id)
+        history = await list_price_history(conn, watch_id)
         self.assertEqual(len(history), 1)
         self.assertEqual(history[0].price, 42000)
 
@@ -176,6 +181,8 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         watch = await replace_watch(
             conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
         )
+        assert watch.id is not None
+        watch_id = watch.id
         client = FakeClient(result=None)
         message = FakeMessage("/check")
 
@@ -184,13 +191,15 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertIn("нет данных", text.lower())
-        self.assertEqual(await list_price_history(conn, watch.id), [])
+        self.assertEqual(await list_price_history(conn, watch_id), [])
 
     async def test_check_api_error_replies_error_and_saves_nothing(self) -> None:
         conn = await self._open_db()
         watch = await replace_watch(
             conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
         )
+        assert watch.id is not None
+        watch_id = watch.id
         client = FakeClient(error=AviasalesError("rate limit"))
         message = FakeMessage("/check")
 
@@ -199,7 +208,7 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertRegex(text, re.compile("[а-яА-Я]"))
-        self.assertEqual(await list_price_history(conn, watch.id), [])
+        self.assertEqual(await list_price_history(conn, watch_id), [])
 
     def test_only_start_set_route_check_commands_registered(self) -> None:
         router = create_router()

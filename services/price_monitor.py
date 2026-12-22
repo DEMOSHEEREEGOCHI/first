@@ -1,11 +1,21 @@
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, date, datetime
+from typing import Protocol
 
 import aiosqlite
 
-from services.aviasales import AviasalesClient
 from storage.db import add_price_record
 from storage.models import Watch
+
+
+class PriceFetcher(Protocol):
+    async def fetch_min_price(
+        self,
+        origin: str,
+        destination: str,
+        depart_date: date,
+        return_date: date,
+    ) -> int | None: ...
 
 
 @dataclass(frozen=True)
@@ -16,7 +26,7 @@ class CheckResult:
 
 async def run_manual_check(
     conn: aiosqlite.Connection,
-    client: AviasalesClient,
+    client: PriceFetcher,
     watch: Watch,
     *,
     now: datetime | None = None,
@@ -30,7 +40,7 @@ async def run_manual_check(
 
     if price is not None:
         assert watch.id is not None
-        checked_at = now or datetime.now(timezone.utc)
+        checked_at = now or datetime.now(UTC)
         await add_price_record(conn, watch.id, price, checked_at)
 
     return CheckResult(watch=watch, price=price)

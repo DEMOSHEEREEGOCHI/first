@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import date
-from typing import Any
+from typing import Any, Protocol
 
 import aiohttp
 
@@ -18,6 +18,31 @@ logger = logging.getLogger(__name__)
 
 class AviasalesError(Exception):
     pass
+
+
+class HttpResponse(Protocol):
+    status: int
+
+    async def json(self) -> Any: ...
+
+
+class HttpResponseContext(Protocol):
+    async def __aenter__(self) -> HttpResponse: ...
+
+    async def __aexit__(
+        self, exc_type: object, exc: object, tb: object
+    ) -> object: ...
+
+
+class HttpSession(Protocol):
+    def get(
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str],
+        headers: Mapping[str, str],
+        timeout: aiohttp.ClientTimeout,
+    ) -> HttpResponseContext: ...
 
 
 def parse_min_price(payload: Mapping[str, Any]) -> int | None:
@@ -43,7 +68,7 @@ def parse_min_price(payload: Mapping[str, Any]) -> int | None:
 class AviasalesClient:
     def __init__(
         self,
-        session: aiohttp.ClientSession,
+        session: HttpSession | aiohttp.ClientSession,
         token: str,
         *,
         url: str = DEFAULT_AVIASALES_URL,
@@ -107,7 +132,7 @@ class AviasalesClient:
 
                     payload = await response.json()
                     return parse_min_price(payload)
-            except (asyncio.TimeoutError, aiohttp.ClientError) as exc:
+            except (TimeoutError, aiohttp.ClientError) as exc:
                 if attempt < self._max_retries:
                     logger.warning(
                         "Aviasales API request failed (%s), retrying attempt %s",

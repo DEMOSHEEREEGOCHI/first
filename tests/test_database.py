@@ -1,5 +1,7 @@
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+
+import aiosqlite
 
 from storage.db import (
     add_price_record,
@@ -14,7 +16,7 @@ from storage.models import Watch
 
 class DatabaseTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self._connections = []
+        self._connections: list[aiosqlite.Connection] = []
 
     async def asyncTearDown(self) -> None:
         for conn in self._connections:
@@ -69,6 +71,7 @@ class TestWatches(DatabaseTestCase):
         active = await get_active_watch(conn)
 
         self.assertIsNotNone(active, msg="active watch must be stored and read back")
+        assert active is not None
         self.assertEqual(active.id, saved.id)
         self.assertEqual(active.origin, saved.origin)
         self.assertEqual(active.destination, saved.destination)
@@ -89,6 +92,7 @@ class TestWatches(DatabaseTestCase):
 
         self.assertNotEqual(second.id, first.id)
         self.assertIsNotNone(active)
+        assert active is not None
         self.assertEqual(active.id, second.id)
         self.assertEqual(active.destination, "AER")
         async with conn.execute("SELECT COUNT(*) FROM watches") as cursor:
@@ -103,12 +107,14 @@ class TestPriceHistory(DatabaseTestCase):
             conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
         )
         self.assertIsNotNone(watch.id)
-        first_time = datetime(2026, 3, 1, 10, 0, tzinfo=timezone.utc)
-        second_time = datetime(2026, 3, 1, 10, 30, tzinfo=timezone.utc)
+        assert watch.id is not None
+        watch_id = watch.id
+        first_time = datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
+        second_time = datetime(2026, 3, 1, 10, 30, tzinfo=UTC)
 
-        first = await add_price_record(conn, watch.id, 45000, first_time)
-        second = await add_price_record(conn, watch.id, 42000, second_time)
-        history = await list_price_history(conn, watch.id)
+        first = await add_price_record(conn, watch_id, 45000, first_time)
+        second = await add_price_record(conn, watch_id, 42000, second_time)
+        history = await list_price_history(conn, watch_id)
 
         self.assertIsNotNone(first, msg="add_price_record must return a record")
         self.assertIsNotNone(second, msg="add_price_record must return a record")
@@ -119,7 +125,7 @@ class TestPriceHistory(DatabaseTestCase):
         self.assertEqual(
             [record.checked_at for record in history], [first_time, second_time]
         )
-        self.assertTrue(all(record.watch_id == watch.id for record in history))
+        self.assertTrue(all(record.watch_id == watch_id for record in history))
 
     async def test_replace_watch_cascades_old_history(self) -> None:
         conn = await self._open_db()
@@ -127,8 +133,9 @@ class TestPriceHistory(DatabaseTestCase):
             conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
         )
         self.assertIsNotNone(first.id)
+        assert first.id is not None
         await add_price_record(
-            conn, first.id, 45000, datetime(2026, 3, 1, 10, 0, tzinfo=timezone.utc)
+            conn, first.id, 45000, datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
         )
 
         await replace_watch(
@@ -145,14 +152,16 @@ class TestPriceHistory(DatabaseTestCase):
             conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
         )
         self.assertIsNotNone(first.id)
+        assert first.id is not None
+        first_id = first.id
         record = await add_price_record(
-            conn, first.id, 45000, datetime(2026, 3, 1, 10, 0, tzinfo=timezone.utc)
+            conn, first_id, 45000, datetime(2026, 3, 1, 10, 0, tzinfo=UTC)
         )
         self.assertIsNotNone(record, msg="record must be saved before replacement")
         await replace_watch(
             conn, Watch("MOW", "AER", date(2026, 5, 1), date(2026, 5, 5))
         )
 
-        history = await list_price_history(conn, first.id)
+        history = await list_price_history(conn, first_id)
 
         self.assertEqual(history, [])

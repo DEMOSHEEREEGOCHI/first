@@ -1,5 +1,7 @@
 import unittest
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+
+import aiosqlite
 
 from services.aviasales import AviasalesError
 from services.price_monitor import CheckResult, run_manual_check
@@ -28,7 +30,7 @@ class FakeClient:
 
 class PriceMonitorTestCase(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        self._connections = []
+        self._connections: list[aiosqlite.Connection] = []
 
     async def asyncTearDown(self) -> None:
         for conn in self._connections:
@@ -58,7 +60,7 @@ class PriceMonitorTestCase(unittest.IsolatedAsyncioTestCase):
     async def test_run_manual_check_uses_injected_timestamp(self) -> None:
         conn, watch = await self._setup_watch()
         client = FakeClient(result=45000)
-        fixed_now = datetime(2026, 3, 1, 12, 0, tzinfo=timezone.utc)
+        fixed_now = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
         result = await run_manual_check(conn, client, watch, now=fixed_now)
 

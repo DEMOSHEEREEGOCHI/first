@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import aiosqlite
 
@@ -36,7 +36,7 @@ async def init_db(conn: aiosqlite.Connection) -> None:
 
 
 async def replace_watch(conn: aiosqlite.Connection, watch: Watch) -> Watch:
-    created_at = datetime.now(timezone.utc)
+    created_at = datetime.now(UTC)
 
     await conn.execute("DELETE FROM watches")
     cursor = await conn.execute(

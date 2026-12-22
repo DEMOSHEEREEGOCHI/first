@@ -1,6 +1,7 @@
-import asyncio
 import inspect
 import unittest
+import aiohttp
+from collections.abc import Mapping
 from datetime import date
 from unittest.mock import AsyncMock
 
@@ -32,24 +33,31 @@ class FakeResponse:
 
 
 class FakeGetContext:
-    def __init__(self, item) -> None:
+    def __init__(self, item: FakeResponse | BaseException) -> None:
         self._item = item
 
-    async def __aenter__(self):
+    async def __aenter__(self) -> FakeResponse:
         if isinstance(self._item, BaseException):
             raise self._item
         return self._item
 
-    async def __aexit__(self, exc_type, exc, tb) -> bool:
+    async def __aexit__(self, exc_type: object, exc: object, tb: object) -> bool:
         return False
 
 
 class FakeSession:
-    def __init__(self, items) -> None:
+    def __init__(self, items: list[FakeResponse | BaseException]) -> None:
         self._items = list(items)
         self.calls: list[dict] = []
 
-    def get(self, url, *, params=None, headers=None, timeout=None):
+    def get(
+        self,
+        url: str,
+        *,
+        params: Mapping[str, str] | None = None,
+        headers: Mapping[str, str] | None = None,
+        timeout: aiohttp.ClientTimeout | None = None,
+    ) -> FakeGetContext:
         self.calls.append(
             {"url": url, "params": params, "headers": headers, "timeout": timeout}
         )
@@ -198,7 +206,7 @@ class AviasalesClientTestCase(unittest.IsolatedAsyncioTestCase):
     async def test_fetch_min_price_retries_on_timeout(self) -> None:
         sleep = AsyncMock()
         session = FakeSession(
-            [asyncio.TimeoutError(), FakeResponse(200, success_payload(42000))]
+            [TimeoutError(), FakeResponse(200, success_payload(42000))]
         )
         client = self._make_client(session, sleep=sleep)
 

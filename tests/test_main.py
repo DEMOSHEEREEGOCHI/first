@@ -1,10 +1,12 @@
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiosqlite
 from aiogram import Dispatcher
 
 from config import Settings
 from main import create_dispatcher, main
+from services.aviasales import AviasalesClient
 
 
 def make_settings() -> Settings:
@@ -17,8 +19,8 @@ def make_settings() -> Settings:
 
 class CreateDispatcherTestCase(unittest.TestCase):
     def test_create_dispatcher_passes_dependencies(self) -> None:
-        conn = object()
-        client = object()
+        conn = MagicMock(spec=aiosqlite.Connection)
+        client = MagicMock(spec=AviasalesClient)
 
         dispatcher = create_dispatcher(conn, client)
 
@@ -85,9 +87,9 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
             patch("main.AviasalesClient", return_value=MagicMock()),
             patch("main.Bot", return_value=MagicMock()),
             patch("main.create_dispatcher", return_value=dispatcher),
+            self.assertRaises(RuntimeError),
         ):
-            with self.assertRaises(RuntimeError):
-                await main()
+            await main()
 
         session.close.assert_awaited_once_with()
         conn.close.assert_awaited_once_with()

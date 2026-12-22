@@ -1,21 +1,27 @@
 import logging
 import re
 from datetime import date
+from typing import Any, Protocol
 
 import aiosqlite
 from aiogram import Router
 from aiogram.filters import Command
-from aiogram.types import Message
 
 from bot.notifications import format_no_data_reply, format_price_reply
-from services.aviasales import AviasalesClient, AviasalesError
-from services.price_monitor import run_manual_check
+from services.aviasales import AviasalesError
+from services.price_monitor import PriceFetcher, run_manual_check
 from storage.db import get_active_watch, replace_watch
 from storage.models import Watch
 
 logger = logging.getLogger(__name__)
 
 IATA_RE = re.compile(r"^[A-Za-z]{3}$")
+
+
+class MessageLike(Protocol):
+    text: str | None
+
+    async def answer(self, text: str) -> Any: ...
 
 
 class RouteInputError(ValueError):
@@ -63,7 +69,7 @@ def create_router() -> Router:
     return router
 
 
-async def handle_start(message: Message) -> None:
+async def handle_start(message: MessageLike) -> None:
     await message.answer(
         "Привет! Доступные команды:\n"
         "/set_route MOW LED 2026-03-10 2026-03-15 — задать маршрут\n"
@@ -72,7 +78,7 @@ async def handle_start(message: Message) -> None:
 
 
 async def handle_set_route(
-    message: Message,
+    message: MessageLike,
     conn: aiosqlite.Connection,
 ) -> None:
     try:
@@ -89,9 +95,9 @@ async def handle_set_route(
 
 
 async def handle_check(
-    message: Message,
+    message: MessageLike,
     conn: aiosqlite.Connection,
-    client: AviasalesClient,
+    client: PriceFetcher,
 ) -> None:
     watch = await get_active_watch(conn)
     if watch is None:
