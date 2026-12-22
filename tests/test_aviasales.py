@@ -1,9 +1,10 @@
 import inspect
 import unittest
-import aiohttp
 from collections.abc import Mapping
 from datetime import date
 from unittest.mock import AsyncMock
+
+import aiohttp
 
 from config import (
     DEFAULT_AVIASALES_URL,

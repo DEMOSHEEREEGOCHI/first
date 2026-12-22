@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+*.db
+__pycache__/
+*.pyc
+.pytest_cache/
+.opencode/
+tests/
+Lean_SRS/
+*.md
+requirements-dev.txt
