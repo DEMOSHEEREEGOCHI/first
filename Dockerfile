@@ -10,7 +10,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 RUN useradd --create-home --uid 1000 --shell /usr/sbin/nologin appuser
 COPY config.py main.py ./
-COPY bot/ services/ storage/ ./
+COPY bot/ ./bot/
+COPY services/ ./services/
+COPY storage/ ./storage/
 RUN chown -R appuser:appuser /app
 USER appuser
 
