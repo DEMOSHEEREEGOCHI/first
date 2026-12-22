@@ -33,13 +33,6 @@ Telegram bot (Russian MVP) monitoring Aviasales/Travelpayouts flight prices. Pla
 - Mock all network calls; never hit the real API in tests.
 - Test `storage/db.py` CRUD against in-memory SQLite (`:memory:`).
 
-## TDD Protocol (non-negotiable)
-
-- Every feature or bug fix starts with a failing test (RED).
-- No production code until a test exists and fails for the right reason.
-- RED → GREEN → REFACTOR: minimal code to pass, then refactor without changing behavior.
-- Do not declare a task complete if new code has no corresponding test.
-- Pure refactoring with no behavior change: explain why TDD does not apply and get approval first.
 
 ## Workflow
 
