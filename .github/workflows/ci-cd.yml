@@ -35,7 +35,7 @@ jobs:
         run: mypy .
 
       - name: Run tests
-        run: pytest
+        run: python -m pytest
 
   deploy:
     needs: ci
