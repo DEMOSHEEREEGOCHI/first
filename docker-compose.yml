@@ -1,6 +1,6 @@
 services:
   bot:
-    build: .
+    image: ghcr.io/demosheeregochi/flight-price-bot-app:${IMAGE_TAG:-latest}
     env_file:
       - .env
     environment:
