@@ -3,6 +3,7 @@ import unittest
 from datetime import date
 
 import aiosqlite
+from prometheus_client import REGISTRY
 
 from bot.handlers import (
     RouteInputError,
@@ -21,6 +22,10 @@ from storage.db import (
     replace_watch,
 )
 from storage.models import Watch
+
+
+def metric_value(name: str, labels: dict[str, str] | None = None) -> float:
+    return REGISTRY.get_sample_value(name, labels) or 0.0
 
 
 class FakeMessage:
@@ -99,9 +104,13 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
 
     async def test_start_replies_with_commands_and_no_keyboard(self) -> None:
         message = FakeMessage("/start")
+        before = metric_value("bot_commands_total", {"command": "start"})
 
         await handle_start(message)
 
+        self.assertEqual(
+            metric_value("bot_commands_total", {"command": "start"}) - before, 1
+        )
         self.assertEqual(len(message.answers), 1)
         text, kwargs = message.answers[0]
         self.assertIn("/set_route", text)
@@ -111,9 +120,13 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
     async def test_set_route_saves_watch_and_confirms_in_russian(self) -> None:
         conn = await self._open_db()
         message = FakeMessage("/set_route mow led 2026-03-10 2026-03-15")
+        before = metric_value("bot_commands_total", {"command": "set_route"})
 
         await handle_set_route(message, conn)
 
+        self.assertEqual(
+            metric_value("bot_commands_total", {"command": "set_route"}) - before, 1
+        )
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertRegex(text, re.compile("[а-яА-Я]"))
@@ -144,9 +157,24 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         conn = await self._open_db()
         client = FakeClient(result=42000)
         message = FakeMessage("/check")
+        before_command = metric_value("bot_commands_total", {"command": "check"})
+        before_no_watch = metric_value("bot_check_total", {"outcome": "no_watch"})
+        before_duration = metric_value("bot_check_duration_seconds_count")
 
         await handle_check(message, conn, client)
 
+        self.assertEqual(
+            metric_value("bot_commands_total", {"command": "check"}) - before_command,
+            1,
+        )
+        self.assertEqual(
+            metric_value("bot_check_total", {"outcome": "no_watch"}) - before_no_watch,
+            1,
+        )
+        self.assertEqual(
+            metric_value("bot_check_duration_seconds_count") - before_duration, 1
+        )
+        self.assertGreater(metric_value("bot_last_check_timestamp_seconds"), 0.0)
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertRegex(text, re.compile("[а-яА-Я]"))
@@ -161,9 +189,13 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         watch_id = watch.id
         client = FakeClient(result=42000)
         message = FakeMessage("/check")
+        before = metric_value("bot_check_total", {"outcome": "price"})
 
         await handle_check(message, conn, client)
 
+        self.assertEqual(
+            metric_value("bot_check_total", {"outcome": "price"}) - before, 1
+        )
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertIn("42000", text)
@@ -185,9 +217,13 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         watch_id = watch.id
         client = FakeClient(result=None)
         message = FakeMessage("/check")
+        before = metric_value("bot_check_total", {"outcome": "no_data"})
 
         await handle_check(message, conn, client)
 
+        self.assertEqual(
+            metric_value("bot_check_total", {"outcome": "no_data"}) - before, 1
+        )
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertIn("нет данных", text.lower())
@@ -202,9 +238,13 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         watch_id = watch.id
         client = FakeClient(error=AviasalesError("rate limit"))
         message = FakeMessage("/check")
+        before = metric_value("bot_check_total", {"outcome": "api_error"})
 
         await handle_check(message, conn, client)
 
+        self.assertEqual(
+            metric_value("bot_check_total", {"outcome": "api_error"}) - before, 1
+        )
         self.assertEqual(len(message.answers), 1)
         text, _ = message.answers[0]
         self.assertRegex(text, re.compile("[а-яА-Я]"))

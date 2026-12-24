@@ -82,3 +82,14 @@ def create_metrics_app() -> web.Application:
     app.router.add_get("/metrics", handle_metrics)
     app.router.add_get("/healthz", handle_healthz)
     return app
+
+
+async def start_metrics_server(
+    host: str = "0.0.0.0",
+    port: int = 0,
+) -> web.AppRunner:
+    return None  # type: ignore[return-value]
+
+
+async def stop_metrics_server(runner: web.AppRunner) -> None:
+    return None

@@ -1,5 +1,7 @@
 import pytest
 
+import config
+
 
 def _load_settings():
     from config import load_settings
@@ -97,3 +99,7 @@ def test_load_settings_uses_default_optional_values(
     assert settings.request_timeout_seconds == 10.0
     assert settings.max_retries == 3
     assert settings.retry_base_delay_seconds == 1.0
+
+
+def test_default_metrics_port() -> None:
+    assert getattr(config, "DEFAULT_METRICS_PORT", None) == 9101

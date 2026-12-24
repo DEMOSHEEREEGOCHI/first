@@ -41,6 +41,7 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
         client = MagicMock()
         dispatcher = MagicMock()
         dispatcher.start_polling = AsyncMock()
+        metrics_runner = MagicMock()
 
         with (
             patch("main.load_settings", return_value=settings) as load_settings,
@@ -50,6 +51,10 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
             patch("main.AviasalesClient", return_value=client) as client_cls,
             patch("main.Bot", return_value=bot) as bot_cls,
             patch("main.create_dispatcher", return_value=dispatcher) as create_dp,
+            patch(
+                "main.start_metrics_server", AsyncMock(return_value=metrics_runner)
+            ) as start_metrics,
+            patch("main.stop_metrics_server", AsyncMock()) as stop_metrics,
         ):
             await main()
 
@@ -66,7 +71,9 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
         )
         bot_cls.assert_called_once_with(token="tg-token")
         create_dp.assert_called_once_with(conn, client)
+        start_metrics.assert_awaited_once_with(port=9101)
         dispatcher.start_polling.assert_awaited_once_with(bot)
+        stop_metrics.assert_awaited_once_with(metrics_runner)
         session.close.assert_awaited_once_with()
         conn.close.assert_awaited_once_with()
 
@@ -78,6 +85,7 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
         session.close = AsyncMock()
         dispatcher = MagicMock()
         dispatcher.start_polling = AsyncMock(side_effect=RuntimeError("polling failed"))
+        metrics_runner = MagicMock()
 
         with (
             patch("main.load_settings", return_value=settings),
@@ -87,9 +95,15 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
             patch("main.AviasalesClient", return_value=MagicMock()),
             patch("main.Bot", return_value=MagicMock()),
             patch("main.create_dispatcher", return_value=dispatcher),
+            patch(
+                "main.start_metrics_server", AsyncMock(return_value=metrics_runner)
+            ) as start_metrics,
+            patch("main.stop_metrics_server", AsyncMock()) as stop_metrics,
             self.assertRaises(RuntimeError),
         ):
             await main()
 
+        start_metrics.assert_awaited_once_with(port=9101)
+        stop_metrics.assert_awaited_once_with(metrics_runner)
         session.close.assert_awaited_once_with()
         conn.close.assert_awaited_once_with()

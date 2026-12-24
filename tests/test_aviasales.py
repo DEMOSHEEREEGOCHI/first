@@ -5,6 +5,7 @@ from datetime import date
 from unittest.mock import AsyncMock
 
 import aiohttp
+from prometheus_client import REGISTRY
 
 from config import (
     DEFAULT_AVIASALES_URL,
@@ -13,6 +14,10 @@ from config import (
     DEFAULT_RETRY_BASE_DELAY_SECONDS,
 )
 from services.aviasales import AviasalesClient, AviasalesError, parse_min_price
+
+
+def metric_value(name: str, labels: dict[str, str] | None = None) -> float:
+    return REGISTRY.get_sample_value(name, labels) or 0.0
 
 
 def success_payload(price: int) -> dict:
@@ -228,6 +233,84 @@ class AviasalesClientTestCase(unittest.IsolatedAsyncioTestCase):
             await client.fetch_min_price(
                 "MOW", "LED", date(2026, 3, 10), date(2026, 3, 15)
             )
+
+    async def test_success_records_ok_and_duration_metrics(self) -> None:
+        session = FakeSession([FakeResponse(200, success_payload(42000))])
+        client = self._make_client(session)
+        before_ok = metric_value("aviasales_requests_total", {"result": "ok"})
+        before_duration = metric_value("aviasales_request_duration_seconds_count")
+
+        await client.fetch_min_price(
+            "MOW", "LED", date(2026, 3, 10), date(2026, 3, 15)
+        )
+
+        self.assertEqual(
+            metric_value("aviasales_requests_total", {"result": "ok"}) - before_ok, 1
+        )
+        self.assertEqual(
+            metric_value("aviasales_request_duration_seconds_count") - before_duration,
+            1,
+        )
+
+    async def test_no_data_records_no_data_metric(self) -> None:
+        payload = {"success": True, "data": [], "error": None}
+        session = FakeSession([FakeResponse(200, payload)])
+        client = self._make_client(session)
+        before = metric_value("aviasales_requests_total", {"result": "no_data"})
+
+        result = await client.fetch_min_price(
+            "MOW", "LED", date(2026, 3, 10), date(2026, 3, 15)
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(
+            metric_value("aviasales_requests_total", {"result": "no_data"}) - before,
+            1,
+        )
+
+    async def test_api_error_records_error_metric(self) -> None:
+        payload = {"success": False, "data": {}, "error": "bad token"}
+        session = FakeSession([FakeResponse(200, payload)])
+        client = self._make_client(session)
+        before = metric_value("aviasales_requests_total", {"result": "error"})
+
+        with self.assertRaises(AviasalesError):
+            await client.fetch_min_price(
+                "MOW", "LED", date(2026, 3, 10), date(2026, 3, 15)
+            )
+
+        self.assertEqual(
+            metric_value("aviasales_requests_total", {"result": "error"}) - before,
+            1,
+        )
+
+    async def test_429_retry_records_retry_metric(self) -> None:
+        sleep = AsyncMock()
+        session = FakeSession(
+            [FakeResponse(429), FakeResponse(200, success_payload(42000))]
+        )
+        client = self._make_client(session, sleep=sleep)
+        before = metric_value("aviasales_retries_total")
+
+        await client.fetch_min_price(
+            "MOW", "LED", date(2026, 3, 10), date(2026, 3, 15)
+        )
+
+        self.assertEqual(metric_value("aviasales_retries_total") - before, 1)
+
+    async def test_timeout_retry_records_retry_metric(self) -> None:
+        sleep = AsyncMock()
+        session = FakeSession(
+            [TimeoutError(), FakeResponse(200, success_payload(42000))]
+        )
+        client = self._make_client(session, sleep=sleep)
+        before = metric_value("aviasales_retries_total")
+
+        await client.fetch_min_price(
+            "MOW", "LED", date(2026, 3, 10), date(2026, 3, 15)
+        )
+
+        self.assertEqual(metric_value("aviasales_retries_total") - before, 1)
 
     def test_aviasales_client_defaults_use_config_constants(self) -> None:
         params = inspect.signature(AviasalesClient.__init__).parameters

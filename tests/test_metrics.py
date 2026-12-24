@@ -1,6 +1,7 @@
 import re
 import unittest
 
+import aiohttp
 from aiohttp.test_utils import TestClient, TestServer
 
 from services.metrics import (
@@ -10,6 +11,8 @@ from services.metrics import (
     observe_check,
     record_aviasales_request,
     set_last_check_timestamp,
+    start_metrics_server,
+    stop_metrics_server,
 )
 
 
@@ -86,3 +89,30 @@ class MetricsTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(match, msg="last check timestamp metric must be present")
         assert match is not None
         self.assertAlmostEqual(float(match.group(1)), 1700000000.0, places=0)
+
+    async def test_start_metrics_server_serves_metrics_and_healthz(self) -> None:
+        runner = await start_metrics_server(host="127.0.0.1", port=0)
+        self.assertIsNotNone(runner, msg="start_metrics_server must return runner")
+        assert runner is not None
+        try:
+            port = runner.addresses[0][1]
+            async with aiohttp.ClientSession() as session:
+                async with session.get(f"http://127.0.0.1:{port}/healthz") as response:
+                    self.assertEqual(response.status, 200)
+                async with session.get(f"http://127.0.0.1:{port}/metrics") as response:
+                    self.assertEqual(response.status, 200)
+        finally:
+            await stop_metrics_server(runner)
+
+    async def test_stop_metrics_server_cleans_up_runner(self) -> None:
+        runner = await start_metrics_server(host="127.0.0.1", port=0)
+        self.assertIsNotNone(runner, msg="start_metrics_server must return runner")
+        assert runner is not None
+        port = runner.addresses[0][1]
+
+        await stop_metrics_server(runner)
+
+        async with aiohttp.ClientSession() as session:
+            with self.assertRaises(aiohttp.ClientError):
+                async with session.get(f"http://127.0.0.1:{port}/healthz"):
+                    pass

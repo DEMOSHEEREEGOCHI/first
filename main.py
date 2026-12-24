@@ -7,6 +7,7 @@ from aiogram import Bot, Dispatcher
 from bot.handlers import create_router
 from config import load_settings
 from services.aviasales import AviasalesClient
+from services.metrics import start_metrics_server, stop_metrics_server
 from storage.db import connect, init_db
 
 
