@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 env:
-  IMAGE_NAME: ghcr.io/demosheeregochi/flight-price-bot-app
+  IMAGE_NAME: ghcr.io/demosheereegochi/flight-price-bot-app
 
 jobs:
   ci:

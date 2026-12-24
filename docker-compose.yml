@@ -1,6 +1,6 @@
 services:
   bot:
-    image: ghcr.io/demosheeregochi/flight-price-bot-app:${IMAGE_TAG:-latest}
+    image: ghcr.io/demosheereegochi/flight-price-bot-app:${IMAGE_TAG:-latest}
     env_file:
       - .env
     environment:
