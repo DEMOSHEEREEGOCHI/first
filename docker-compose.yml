@@ -5,11 +5,20 @@ services:
       - .env
     environment:
       DB_PATH: /data/flight_prices.db
+    expose:
+      - "9101"
     volumes:
       - ./data:/data
+    networks:
+      - default
+      - monitoring
     restart: unless-stopped
     logging:
       driver: json-file
       options:
         max-size: "10m"
         max-file: "3"
+
+networks:
+  monitoring:
+    external: true

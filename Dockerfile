@@ -16,4 +16,5 @@ COPY storage/ ./storage/
 RUN chown -R appuser:appuser /app
 USER appuser
 
+EXPOSE 9101
 CMD ["python", "main.py"]

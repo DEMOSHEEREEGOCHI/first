@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from datetime import date
 from typing import Any, Protocol
 
@@ -9,6 +10,11 @@ from aiogram.filters import Command
 
 from bot.notifications import format_no_data_reply, format_price_reply
 from services.aviasales import AviasalesError
+from services.metrics import (
+    inc_command,
+    observe_check,
+    set_last_check_timestamp,
+)
 from services.price_monitor import PriceFetcher, run_manual_check
 from storage.db import get_active_watch, replace_watch
 from storage.models import Watch
@@ -70,6 +76,7 @@ def create_router() -> Router:
 
 
 async def handle_start(message: MessageLike) -> None:
+    inc_command("start")
     await message.answer(
         "Привет! Доступные команды:\n"
         "/set_route MOW LED 2026-03-10 2026-03-15 — задать маршрут\n"
@@ -81,6 +88,7 @@ async def handle_set_route(
     message: MessageLike,
     conn: aiosqlite.Connection,
 ) -> None:
+    inc_command("set_route")
     try:
         watch = parse_set_route_args(message.text or "")
     except RouteInputError as exc:
@@ -99,8 +107,12 @@ async def handle_check(
     conn: aiosqlite.Connection,
     client: PriceFetcher,
 ) -> None:
+    inc_command("check")
+    started = time.perf_counter()
     watch = await get_active_watch(conn)
     if watch is None:
+        observe_check("no_watch", time.perf_counter() - started)
+        set_last_check_timestamp()
         await message.answer(
             "Сначала задайте маршрут командой /set_route MOW LED 2026-03-10 2026-03-15"
         )
@@ -109,9 +121,15 @@ async def handle_check(
     try:
         result = await run_manual_check(conn, client, watch)
     except AviasalesError:
+        observe_check("api_error", time.perf_counter() - started)
+        set_last_check_timestamp()
         logger.exception("Failed to fetch price for watch %s", watch.id)
         await message.answer("Не удалось получить цену. Попробуйте позже.")
         return
+
+    outcome = "no_data" if result.price is None else "price"
+    observe_check(outcome, time.perf_counter() - started)
+    set_last_check_timestamp()
 
     if result.price is None:
         await message.answer(format_no_data_reply(watch))

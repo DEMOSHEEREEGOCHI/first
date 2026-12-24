@@ -10,6 +10,7 @@ DEFAULT_REQUEST_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_BASE_DELAY_SECONDS = 1.0
 DEFAULT_AVIASALES_URL = "https://api.travelpayouts.com/aviasales/v3/prices_for_dates"
+DEFAULT_METRICS_PORT = 9101
 
 
 @dataclass(frozen=True)

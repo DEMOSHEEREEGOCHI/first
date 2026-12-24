@@ -5,7 +5,7 @@ import aiosqlite
 from aiogram import Bot, Dispatcher
 
 from bot.handlers import create_router
-from config import load_settings
+from config import DEFAULT_METRICS_PORT, load_settings
 from services.aviasales import AviasalesClient
 from services.metrics import start_metrics_server, stop_metrics_server
 from storage.db import connect, init_db
@@ -26,8 +26,10 @@ async def main() -> None:
     settings = load_settings()
     conn = await connect(settings.db_path)
     session = aiohttp.ClientSession()
+    metrics_runner = None
     try:
         await init_db(conn)
+        metrics_runner = await start_metrics_server(port=DEFAULT_METRICS_PORT)
         client = AviasalesClient(
             session,
             settings.aviasales_api_token,
@@ -39,6 +41,8 @@ async def main() -> None:
         dispatcher = create_dispatcher(conn, client)
         await dispatcher.start_polling(bot)
     finally:
+        if metrics_runner is not None:
+            await stop_metrics_server(metrics_runner)
         await session.close()
         await conn.close()
 

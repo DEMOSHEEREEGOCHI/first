@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import date
 from typing import Any, Protocol
@@ -12,6 +13,7 @@ from config import (
     DEFAULT_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_RETRY_BASE_DELAY_SECONDS,
 )
+from services.metrics import inc_aviasales_retry, record_aviasales_request
 
 logger = logging.getLogger(__name__)
 
@@ -104,45 +106,61 @@ class AviasalesClient:
         }
         headers = {"X-Access-Token": self._token}
         timeout = aiohttp.ClientTimeout(total=self._timeout_seconds)
+        started = time.perf_counter()
+        result_label = "error"
 
-        for attempt in range(self._max_retries + 1):
-            try:
-                async with self._session.get(
-                    self._url,
-                    params=params,
-                    headers=headers,
-                    timeout=timeout,
-                ) as response:
-                    if response.status == 429:
-                        if attempt < self._max_retries:
-                            await self._sleep(
-                                self._base_delay_seconds * (2**attempt)
+        try:
+            for attempt in range(self._max_retries + 1):
+                try:
+                    async with self._session.get(
+                        self._url,
+                        params=params,
+                        headers=headers,
+                        timeout=timeout,
+                    ) as response:
+                        if response.status == 429:
+                            if attempt < self._max_retries:
+                                inc_aviasales_retry()
+                                await self._sleep(
+                                    self._base_delay_seconds * (2**attempt)
+                                )
+                                continue
+                            raise AviasalesError(
+                                "Aviasales API rate limit exceeded"
                             )
-                            continue
-                        raise AviasalesError("Aviasales API rate limit exceeded")
 
-                    if response.status >= 400:
-                        logger.error(
-                            "Aviasales API request failed with status %s",
-                            response.status,
+                        if response.status >= 400:
+                            logger.error(
+                                "Aviasales API request failed with status %s",
+                                response.status,
+                            )
+                            raise AviasalesError(
+                                "Aviasales API request failed with status "
+                                f"{response.status}"
+                            )
+
+                        payload = await response.json()
+                        price = parse_min_price(payload)
+                        result_label = "ok" if price is not None else "no_data"
+                        return price
+                except (TimeoutError, aiohttp.ClientError) as exc:
+                    if attempt < self._max_retries:
+                        inc_aviasales_retry()
+                        logger.warning(
+                            "Aviasales API request failed (%s), retrying attempt %s",
+                            exc,
+                            attempt + 1,
                         )
-                        raise AviasalesError(
-                            f"Aviasales API request failed with status {response.status}"
+                        await self._sleep(
+                            self._base_delay_seconds * (2**attempt)
                         )
+                        continue
+                    raise AviasalesError(
+                        f"Aviasales API request failed after retries: {exc}"
+                    ) from exc
 
-                    payload = await response.json()
-                    return parse_min_price(payload)
-            except (TimeoutError, aiohttp.ClientError) as exc:
-                if attempt < self._max_retries:
-                    logger.warning(
-                        "Aviasales API request failed (%s), retrying attempt %s",
-                        exc,
-                        attempt + 1,
-                    )
-                    await self._sleep(self._base_delay_seconds * (2**attempt))
-                    continue
-                raise AviasalesError(
-                    f"Aviasales API request failed after retries: {exc}"
-                ) from exc
-
-        raise AviasalesError("Aviasales API request failed after retries")
+            raise AviasalesError("Aviasales API request failed after retries")
+        finally:
+            record_aviasales_request(
+                result_label, time.perf_counter() - started
+            )

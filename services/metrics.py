@@ -9,6 +9,8 @@ from prometheus_client import (
     generate_latest,
 )
 
+from config import DEFAULT_METRICS_PORT
+
 COMMANDS_TOTAL = Counter(
     "bot_commands_total",
     "Total number of handled bot commands",
@@ -30,7 +32,7 @@ LAST_CHECK_TIMESTAMP = Gauge(
 )
 AVIASALES_REQUESTS = Counter(
     "aviasales_requests_total",
-    "Total number of Aviasales API request results",
+    "Total number of Aviasales API request results (ok, no_data, error)",
     ["result"],
 )
 AVIASALES_RETRIES = Counter(
@@ -86,10 +88,18 @@ def create_metrics_app() -> web.Application:
 
 async def start_metrics_server(
     host: str = "0.0.0.0",
-    port: int = 0,
+    port: int = DEFAULT_METRICS_PORT,
 ) -> web.AppRunner:
-    return None  # type: ignore[return-value]
+    runner = web.AppRunner(create_metrics_app())
+    await runner.setup()
+    site = web.TCPSite(runner, host=host, port=port)
+    try:
+        await site.start()
+    except Exception:
+        await runner.cleanup()
+        raise
+    return runner
 
 
 async def stop_metrics_server(runner: web.AppRunner) -> None:
-    return None
+    await runner.cleanup()
