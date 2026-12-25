@@ -77,6 +77,7 @@ def create_router() -> Router:
 
 async def handle_start(message: MessageLike) -> None:
     inc_command("start")
+    logger.info("Command /start received")
     await message.answer(
         "Привет! Доступные команды:\n"
         "/set_route MOW LED 2026-03-10 2026-03-15 — задать маршрут\n"
@@ -89,13 +90,22 @@ async def handle_set_route(
     conn: aiosqlite.Connection,
 ) -> None:
     inc_command("set_route")
+    logger.info("Command /set_route received")
     try:
         watch = parse_set_route_args(message.text or "")
     except RouteInputError as exc:
+        logger.warning("Invalid /set_route input: %s", exc)
         await message.answer(f"Не удалось сохранить маршрут: {exc}")
         return
 
     saved = await replace_watch(conn, watch)
+    logger.info(
+        "Watch saved: %s -> %s (%s..%s)",
+        saved.origin,
+        saved.destination,
+        saved.depart_date.isoformat(),
+        saved.return_date.isoformat(),
+    )
     await message.answer(
         f"Маршрут сохранён: {saved.origin} → {saved.destination}\n"
         f"Даты: {saved.depart_date.isoformat()} — {saved.return_date.isoformat()}"
@@ -108,11 +118,13 @@ async def handle_check(
     client: PriceFetcher,
 ) -> None:
     inc_command("check")
+    logger.info("Command /check received")
     started = time.perf_counter()
     watch = await get_active_watch(conn)
     if watch is None:
         observe_check("no_watch", time.perf_counter() - started)
         set_last_check_timestamp()
+        logger.info("Check result: no active watch")
         await message.answer(
             "Сначала задайте маршрут командой /set_route MOW LED 2026-03-10 2026-03-15"
         )
@@ -123,7 +135,11 @@ async def handle_check(
     except AviasalesError:
         observe_check("api_error", time.perf_counter() - started)
         set_last_check_timestamp()
-        logger.exception("Failed to fetch price for watch %s", watch.id)
+        logger.exception(
+            "Check result for %s -> %s: outcome=api_error",
+            watch.origin,
+            watch.destination,
+        )
         await message.answer("Не удалось получить цену. Попробуйте позже.")
         return
 
@@ -132,6 +148,17 @@ async def handle_check(
     set_last_check_timestamp()
 
     if result.price is None:
+        logger.info(
+            "Check result for %s -> %s: outcome=no_data",
+            watch.origin,
+            watch.destination,
+        )
         await message.answer(format_no_data_reply(watch))
     else:
+        logger.info(
+            "Check result for %s -> %s: outcome=price price=%s RUB",
+            watch.origin,
+            watch.destination,
+            result.price,
+        )
         await message.answer(format_price_reply(watch, result.price))

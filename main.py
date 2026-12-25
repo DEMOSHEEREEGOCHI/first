@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 import aiohttp
 import aiosqlite
@@ -23,6 +24,10 @@ def create_dispatcher(
 
 
 async def main() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+    )
     settings = load_settings()
     conn = await connect(settings.db_path)
     session = aiohttp.ClientSession()

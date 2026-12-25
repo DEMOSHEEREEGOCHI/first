@@ -250,6 +250,31 @@ class HandlersTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertRegex(text, re.compile("[а-яА-Я]"))
         self.assertEqual(await list_price_history(conn, watch_id), [])
 
+    async def test_check_price_logs_outcome(self) -> None:
+        conn = await self._open_db()
+        await replace_watch(
+            conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
+        )
+        client = FakeClient(result=42000)
+        message = FakeMessage("/check")
+
+        with self.assertLogs("bot.handlers", level="INFO"):
+            await handle_check(message, conn, client)
+
+    async def test_check_api_error_logs_error(self) -> None:
+        conn = await self._open_db()
+        await replace_watch(
+            conn, Watch("MOW", "LED", date(2026, 3, 10), date(2026, 3, 15))
+        )
+        client = FakeClient(error=AviasalesError("rate limit"))
+        message = FakeMessage("/check")
+
+        with self.assertLogs("bot.handlers", level="ERROR") as captured:
+            await handle_check(message, conn, client)
+
+        logs = "\n".join(captured.output)
+        self.assertIn("outcome=api_error", logs)
+
     def test_only_start_set_route_check_commands_registered(self) -> None:
         router = create_router()
 

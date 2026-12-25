@@ -142,6 +142,23 @@ class AviasalesClient:
                         payload = await response.json()
                         price = parse_min_price(payload)
                         result_label = "ok" if price is not None else "no_data"
+                        if price is None:
+                            logger.info(
+                                "Aviasales price for %s -> %s (%s..%s): no data",
+                                origin,
+                                destination,
+                                depart_date.isoformat(),
+                                return_date.isoformat(),
+                            )
+                        else:
+                            logger.info(
+                                "Aviasales price for %s -> %s (%s..%s): %s RUB",
+                                origin,
+                                destination,
+                                depart_date.isoformat(),
+                                return_date.isoformat(),
+                                price,
+                            )
                         return price
                 except (TimeoutError, aiohttp.ClientError) as exc:
                     if attempt < self._max_retries:

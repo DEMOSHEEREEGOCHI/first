@@ -1,3 +1,4 @@
+import logging
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -76,6 +77,36 @@ class MainTestCase(unittest.IsolatedAsyncioTestCase):
         stop_metrics.assert_awaited_once_with(metrics_runner)
         session.close.assert_awaited_once_with()
         conn.close.assert_awaited_once_with()
+
+    async def test_configure_logging_sets_info_level(self) -> None:
+        settings = make_settings()
+        conn = MagicMock()
+        conn.close = AsyncMock()
+        session = MagicMock()
+        session.close = AsyncMock()
+        dispatcher = MagicMock()
+        dispatcher.start_polling = AsyncMock()
+
+        with (
+            patch("main.logging.basicConfig") as basic_config,
+            patch("main.load_settings", return_value=settings),
+            patch("main.connect", AsyncMock(return_value=conn)),
+            patch("main.init_db", AsyncMock()),
+            patch("main.aiohttp.ClientSession", return_value=session),
+            patch("main.AviasalesClient", return_value=MagicMock()),
+            patch("main.Bot", return_value=MagicMock()),
+            patch("main.create_dispatcher", return_value=dispatcher),
+            patch("main.start_metrics_server", AsyncMock(return_value=MagicMock())),
+            patch("main.stop_metrics_server", AsyncMock()),
+        ):
+            await main()
+
+        basic_config.assert_called_once()
+        kwargs = basic_config.call_args.kwargs
+        self.assertEqual(kwargs.get("level"), logging.INFO)
+        log_format = kwargs.get("format", "")
+        self.assertIn("%(levelname)s", log_format)
+        self.assertIn("%(message)s", log_format)
 
     async def test_main_closes_session_and_db_on_shutdown(self) -> None:
         settings = make_settings()
